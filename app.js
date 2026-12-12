@@ -1,6 +1,47 @@
 /* JSONLAB — no framework, no build step. */
 
 (() => {
+  const TOOLS = {
+    format: {
+      path: '/',
+      title: 'JSON Formatter — JSONLAB',
+      description: 'Format, minify and explore JSON in your browser. Nothing is uploaded.',
+      views: true,
+      indent: true,
+      formatButton: true,
+      empty: 'Nothing to format yet',
+    },
+    query: {
+      path: '/query/',
+      title: 'JSON Query — JSONLAB',
+      description: 'Read any value from a JSON document with a simple path like user.tags[0].',
+      views: false,
+      indent: true,
+      formatButton: false,
+      pathInput: true,
+      empty: 'Nothing to query yet',
+    },
+    typescript: {
+      path: '/typescript/',
+      title: 'JSON to TypeScript — JSONLAB',
+      description: 'Turn a JSON response into typed TypeScript interfaces, generated in your browser.',
+      views: false,
+      indent: false,
+      formatButton: false,
+      empty: 'Nothing to convert yet',
+    },
+    schema: {
+      path: '/schema/',
+      title: 'JSON to JSON Schema — JSONLAB',
+      description: 'Generate a draft-07 JSON Schema from any JSON document, locally.',
+      views: false,
+      indent: true,
+      formatButton: false,
+      empty: 'Nothing to convert yet',
+    },
+  };
+  const ORDER = ['format', 'query', 'typescript', 'schema'];
+
   const src = document.getElementById('src');
   const out = document.getElementById('out');
   const indentSelect = document.getElementById('indent');
@@ -9,12 +50,19 @@
   const srcMeta = document.getElementById('src-meta');
   const outMeta = document.getElementById('out-meta');
   const copyButton = document.getElementById('copy');
+  const formatButton = document.getElementById('format');
+  const viewSeg = document.getElementById('view-seg');
+  const indentWrap = document.getElementById('indent-wrap');
+  const pathWrap = document.getElementById('path-wrap');
+  const pathInput = document.getElementById('path');
   const tabs = Array.from(document.querySelectorAll('.seg__item'));
+  const navLinks = Array.from(document.querySelectorAll('.tool'));
 
   const MAX_LINES = 4000;
   const MAX_TREE_NODES = 1200;
 
   const state = {
+    tool: 'format',
     text: '',
     value: undefined,
     valid: false,
@@ -43,9 +91,9 @@
 
   const bytesOf = (text) => new TextEncoder().encode(text).length;
 
-  const gap = () => indentSelect.value === 'tab' ? '\t' : Number(indentSelect.value);
+  const gapChar = () => indentSelect.value === 'tab' ? '\t' : Number(indentSelect.value);
 
-  const pretty = (value) => JSON.stringify(value, null, gap());
+  const pretty = (value) => JSON.stringify(value, null, gapChar());
 
   const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
@@ -162,22 +210,15 @@
     }
   }
 
-  /* ---------- state ---------- */
-
-  function resultText() {
-    if (!state.valid) return '';
-    return state.mode === 'min' ? JSON.stringify(state.value) : pretty(state.value);
-  }
-
   function emptyState() {
     const typed = state.text.trim().length > 0;
     out.innerHTML = `
       <div class="empty">
         <span class="empty__glyph" aria-hidden="true">{&nbsp;}</span>
-        <p class="empty__title">${typed ? 'That JSON has a problem' : 'Nothing to format yet'}</p>
+        <p class="empty__title">${typed ? 'That JSON has a problem' : TOOLS[state.tool].empty}</p>
         <p class="empty__text">${typed
-          ? 'The input could not be parsed. Fix the JSON below to see the formatted result.'
-          : 'Paste JSON in the input and the formatted result appears here instantly.'}</p>
+          ? 'The input could not be parsed. Fix the JSON below to see the result.'
+          : 'Paste JSON in the input and the result appears here instantly.'}</p>
         ${typed && state.error ? `<code class="empty__error">${escapeHtml(state.error)}</code>` : ''}
         <button class="btn btn--ghost" type="button" data-action="sample">
           ${typed ? 'Start over with a sample' : 'Load a sample'}
@@ -186,28 +227,185 @@
     outMeta.textContent = '';
   }
 
+  /* ---------- generators ---------- */
+
+  const pascal = (text) => {
+    const cleaned = String(text).replace(/[^a-zA-Z0-9]+(.)?/g, (_, ch) => ch ? ch.toUpperCase() : '');
+    const name = cleaned.replace(/^./, (ch) => ch.toUpperCase());
+    return /^[0-9]/.test(name) ? `T${name}` : (name || 'Item');
+  };
+
+  const singular = (text) => {
+    const name = pascal(text);
+    if (/ies$/.test(name)) return name.replace(/ies$/, 'y');
+    if (/ss$/.test(name)) return name;
+    return name.replace(/s$/, '') || 'Item';
+  };
+
+  function toTypeScript(value) {
+    const nodes = [];
+    const used = new Map();
+
+    const unique = (base) => {
+      if (!used.has(base)) { used.set(base, 1); return base; }
+      let n = used.get(base) + 1;
+      while (used.has(`${base}${n}`)) n += 1;
+      used.set(base, n);
+      used.set(`${base}${n}`, 1);
+      return `${base}${n}`;
+    };
+
+    const walk = (name, node) => {
+      if (node === null) return 'null';
+      if (Array.isArray(node)) {
+        if (!node.length) return 'unknown[]';
+        const types = [...new Set(node.map((item) => walk(singular(name), item)))];
+        return types.length === 1 ? `${types[0]}[]` : `(${types.join(' | ')})[]`;
+      }
+      if (typeof node === 'object') return objectType(name, node);
+      if (typeof node === 'string') return 'string';
+      if (typeof node === 'number') return 'number';
+      if (typeof node === 'boolean') return 'boolean';
+      return 'unknown';
+    };
+
+    const objectType = (name, node) => {
+      const record = { name: unique(pascal(name)), text: '' };
+      nodes.push(record);
+
+      const body = Object.entries(node).map(([key, child]) => {
+        const safe = /^[A-Za-z_$][A-Za-z0-9_$]*$/.test(key) ? key : JSON.stringify(key);
+        return `  ${safe}: ${walk(key, child)};`;
+      }).join('\n');
+
+      record.text = `export interface ${record.name} {\n${body}\n}`;
+      return record.name;
+    };
+
+    const root = walk('Root', value);
+    const blocks = nodes.map((node) => node.text);
+    if (!nodes.length) blocks.push(`export type Root = ${root};`);
+    return blocks.join('\n\n');
+  }
+
+  function toSchema(value) {
+    const build = (node) => {
+      if (node === null) return { type: 'null' };
+      if (Array.isArray(node)) {
+        return { type: 'array', items: node.length ? build(node[0]) : {} };
+      }
+      if (typeof node === 'object') {
+        const properties = {};
+        const required = [];
+        Object.entries(node).forEach(([key, child]) => {
+          properties[key] = build(child);
+          if (child !== null) required.push(key);
+        });
+        const schema = { type: 'object', properties };
+        if (required.length) schema.required = required;
+        return schema;
+      }
+      if (typeof node === 'string') return { type: 'string' };
+      if (typeof node === 'number') return Number.isInteger(node) ? { type: 'integer' } : { type: 'number' };
+      if (typeof node === 'boolean') return { type: 'boolean' };
+      return {};
+    };
+
+    return { $schema: 'http://json-schema.org/draft-07/schema#', ...build(value) };
+  }
+
+  function readPath(value, raw) {
+    const segments = [];
+    for (const chunk of raw.trim().split('.')) {
+      const match = chunk.match(/^([^[\]]*)((?:\[\d+\])*)$/);
+      if (!match) return { ok: false, error: 'Use a path like user.tags[0]' };
+      if (match[1]) segments.push({ key: match[1] });
+      const indices = match[2].match(/\[(\d+)\]/g) || [];
+      indices.forEach((piece) => segments.push({ index: Number(piece.slice(1, -1)) }));
+    }
+    if (!segments.length) return { ok: false, empty: true };
+
+    let current = value;
+    for (const segment of segments) {
+      if ('key' in segment) {
+        if (current === null || typeof current !== 'object' || !(segment.key in current)) {
+          return { ok: false, error: `Missing key "${segment.key}"` };
+        }
+        current = current[segment.key];
+      } else {
+        if (!Array.isArray(current) || segment.index >= current.length) {
+          return { ok: false, error: `Missing index [${segment.index}]` };
+        }
+        current = current[segment.index];
+      }
+    }
+    return { ok: true, value: current };
+  }
+
+  /* ---------- output ---------- */
+
+  function setOut(text, label) {
+    renderCode(text, text.split('\n').length > MAX_LINES);
+    outMeta.textContent = `${label} · ${formatBytes(bytesOf(text))}`;
+  }
+
   function render() {
     if (!state.valid) {
       emptyState();
       return;
     }
 
-    if (state.mode === 'tree') {
-      renderTree(state.value);
-    } else {
+    if (state.tool === 'format') {
+      if (state.mode === 'tree') {
+        renderTree(state.value);
+        outMeta.textContent = `Tree · ${formatBytes(bytesOf(pretty(state.value)))}`;
+        return;
+      }
       const text = state.mode === 'min' ? JSON.stringify(state.value) : pretty(state.value);
-      renderCode(text, text.split('\n').length > MAX_LINES);
+      setOut(text, state.mode === 'min' ? 'Minified' : 'Formatted');
+      return;
     }
 
-    const text = resultText();
-    outMeta.textContent = `${state.mode === 'min' ? 'Minified' : state.mode === 'tree' ? 'Tree' : 'Formatted'} · ${formatBytes(bytesOf(text))}`;
+    if (state.tool === 'query') {
+      const raw = pathInput.value;
+      if (!raw.trim()) {
+        out.innerHTML = `<p class="out__hint">Type a path above, for example <b>author.name</b> or <b>tags[0]</b>.</p>`;
+        outMeta.textContent = '';
+        return;
+      }
+      const result = readPath(state.value, raw);
+      if (!result.ok) {
+        if (result.empty) {
+          out.innerHTML = `<p class="out__hint">Type a path above to read a value.</p>`;
+          outMeta.textContent = '';
+        } else {
+          out.innerHTML = `<p class="out__hint">${escapeHtml(result.error)}</p>`;
+          outMeta.textContent = 'Not found';
+        }
+        return;
+      }
+      const text = pretty(result.value);
+      setOut(text, 'Match');
+      return;
+    }
+
+    if (state.tool === 'typescript') {
+      setOut(toTypeScript(state.value), 'TypeScript');
+      return;
+    }
+
+    if (state.tool === 'schema') {
+      setOut(pretty(toSchema(state.value)), 'Schema');
+    }
   }
 
   function update(scrollTop) {
     state.text = src.value;
     const trimmed = state.text.trim();
 
-    srcMeta.textContent = trimmed ? plural(state.text.split('\n').length, 'line') : 'empty';
+    srcMeta.textContent = trimmed
+      ? `${plural(state.text.split('\n').length, 'line')} · ${formatBytes(bytesOf(state.text))}`
+      : 'empty';
 
     if (!trimmed) {
       state.valid = false;
@@ -234,6 +432,52 @@
     if (scrollTop) out.scrollTop = 0;
   }
 
+  /* ---------- tools ---------- */
+
+  function toolFromPath(pathname) {
+    const clean = (value) => value.replace(/\/+$/, '');
+    const found = ORDER.find((id) => clean(TOOLS[id].path) === clean(pathname));
+    return found || 'format';
+  }
+
+  function setTool(id, push) {
+    if (!TOOLS[id]) return;
+    state.tool = id;
+    document.body.dataset.tool = id;
+
+    navLinks.forEach((link) => {
+      const on = link.dataset.tool === id;
+      link.classList.toggle('is-on', on);
+      if (on) link.setAttribute('aria-current', 'page');
+      else link.removeAttribute('aria-current');
+    });
+
+    viewSeg.hidden = !TOOLS[id].views;
+    indentWrap.hidden = !TOOLS[id].indent;
+    pathWrap.hidden = !TOOLS[id].pathInput;
+    formatButton.hidden = !TOOLS[id].formatButton;
+
+    document.title = TOOLS[id].title;
+    const meta = document.querySelector('meta[name="description"]');
+    if (meta) meta.setAttribute('content', TOOLS[id].description);
+
+    if (push && window.location.pathname !== TOOLS[id].path) {
+      window.history.pushState({ tool: id }, '', TOOLS[id].path);
+    }
+
+    render();
+  }
+
+  navLinks.forEach((link) => {
+    link.addEventListener('click', (event) => {
+      if (event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0) return;
+      event.preventDefault();
+      setTool(link.dataset.tool, true);
+    });
+  });
+
+  window.addEventListener('popstate', () => setTool(toolFromPath(window.location.pathname), false));
+
   /* ---------- events ---------- */
 
   let timer = 0;
@@ -243,6 +487,11 @@
   });
 
   indentSelect.addEventListener('change', () => update(false));
+
+  pathInput.addEventListener('input', () => {
+    window.clearTimeout(timer);
+    timer = window.setTimeout(() => { if (state.valid) render(); }, 140);
+  });
 
   tabs.forEach((tab) => {
     tab.addEventListener('click', () => {
@@ -256,7 +505,7 @@
     });
   });
 
-  document.getElementById('format').addEventListener('click', () => {
+  formatButton.addEventListener('click', () => {
     update(true);
     out.scrollTop = 0;
   });
@@ -264,6 +513,8 @@
   const loadSample = () => {
     src.value = JSON.stringify(sample, null, 2);
     update(true);
+    if (state.tool === 'query' && !pathInput.value) pathInput.value = 'author.name';
+    if (state.valid) render();
     src.focus();
     src.setSelectionRange(0, 0);
     src.scrollTop = 0;
@@ -281,8 +532,22 @@
     src.focus();
   });
 
+  const currentText = () => {
+    if (!state.valid) return '';
+    if (state.tool === 'format') {
+      return state.mode === 'min' ? JSON.stringify(state.value) : pretty(state.value);
+    }
+    if (state.tool === 'typescript') return toTypeScript(state.value);
+    if (state.tool === 'schema') return pretty(toSchema(state.value));
+    if (state.tool === 'query') {
+      const result = readPath(state.value, pathInput.value);
+      return result.ok ? pretty(result.value) : '';
+    }
+    return '';
+  };
+
   copyButton.addEventListener('click', async () => {
-    const text = resultText();
+    const text = currentText();
     if (!text) {
       setStatus('Nothing to copy yet', 'bad');
       return;
@@ -291,7 +556,7 @@
       await navigator.clipboard.writeText(text);
       const original = copyButton.textContent;
       copyButton.textContent = 'Copied';
-      setStatus(state.mode === 'min' ? 'Copied minified JSON' : 'Copied formatted JSON', 'ok');
+      setStatus('Copied to clipboard', 'ok');
       window.setTimeout(() => { copyButton.textContent = original; }, 1200);
     } catch {
       setStatus('Clipboard blocked by the browser', 'bad');
@@ -305,5 +570,6 @@
     }
   });
 
+  setTool(toolFromPath(window.location.pathname), false);
   update(false);
 })();
