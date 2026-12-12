@@ -55,6 +55,10 @@
   const indentWrap = document.getElementById('indent-wrap');
   const pathWrap = document.getElementById('path-wrap');
   const pathInput = document.getElementById('path');
+  const findbar = document.getElementById('findbar');
+  const findInput = document.getElementById('find');
+  const findCount = document.getElementById('find-count');
+  const findOpen = document.getElementById('find-open');
   const tabs = Array.from(document.querySelectorAll('.seg__item'));
   const navLinks = Array.from(document.querySelectorAll('.tool'));
 
@@ -359,7 +363,7 @@
     setOut(text, state.mode === 'min' ? 'Minified' : label);
   }
 
-  function render() {
+  function paintResult() {
     if (!state.valid) {
       emptyState();
       return;
@@ -400,6 +404,117 @@
     if (state.tool === 'schema') {
       renderJsonValue(toSchema(state.value), 'Schema');
     }
+  }
+
+  function render() {
+    paintResult();
+    if (!findbar.hidden) runSearch();
+  }
+
+  /* ---------- find in result ---------- */
+
+  let hits = [];
+  let hitIndex = 0;
+
+  function updateFindCount() {
+    findCount.textContent = `${hits.length ? hitIndex + 1 : 0} / ${hits.length}`;
+    findCount.dataset.tone = hits.length || !findInput.value.trim() ? 'ok' : 'none';
+  }
+
+  function clearHits() {
+    out.querySelectorAll('mark.hit').forEach((mark) => {
+      const parent = mark.parentNode;
+      parent.replaceChild(document.createTextNode(mark.textContent), mark);
+      parent.normalize();
+    });
+    hits = [];
+    hitIndex = 0;
+  }
+
+  function revealHit() {
+    const current = hits[hitIndex];
+    hits.forEach((mark) => mark.classList.toggle('is-on', mark === current));
+    if (!current) return;
+
+    for (let node = current.parentElement; node && node !== out; node = node.parentElement) {
+      if (node.tagName === 'DETAILS') node.open = true;
+    }
+
+    const box = out.getBoundingClientRect();
+    const rect = current.getBoundingClientRect();
+    if (rect.top < box.top + 6 || rect.bottom > box.bottom - 6) {
+      out.scrollTop += rect.top - box.top - box.height / 2;
+    }
+  }
+
+  function runSearch() {
+    clearHits();
+    const needle = findInput.value.trim();
+    if (!state.valid || !needle) {
+      updateFindCount();
+      return;
+    }
+
+    const nodes = [];
+    const walker = document.createTreeWalker(out, NodeFilter.SHOW_TEXT, {
+      acceptNode(node) {
+        if (!node.nodeValue.trim()) return NodeFilter.FILTER_REJECT;
+        if (node.parentElement.closest('.ln, .out__hint, .empty')) return NodeFilter.FILTER_REJECT;
+        return NodeFilter.FILTER_ACCEPT;
+      },
+    });
+    while (walker.nextNode()) nodes.push(walker.currentNode);
+
+    const lowerNeedle = needle.toLowerCase();
+    nodes.forEach((node) => {
+      const text = node.nodeValue;
+      const lower = text.toLowerCase();
+      let from = 0;
+      let at = lower.indexOf(lowerNeedle, from);
+      if (at === -1) return;
+
+      const frag = document.createDocumentFragment();
+      while (at !== -1) {
+        if (at > from) frag.appendChild(document.createTextNode(text.slice(from, at)));
+        const mark = document.createElement('mark');
+        mark.className = 'hit';
+        mark.textContent = text.slice(at, at + lowerNeedle.length);
+        frag.appendChild(mark);
+        hits.push(mark);
+        from = at + lowerNeedle.length;
+        at = lower.indexOf(lowerNeedle, from);
+      }
+      if (from < text.length) frag.appendChild(document.createTextNode(text.slice(from)));
+      node.parentNode.replaceChild(frag, node);
+    });
+
+    hitIndex = 0;
+    updateFindCount();
+    revealHit();
+  }
+
+  function stepHit(delta) {
+    if (!hits.length) return;
+    hitIndex = (hitIndex + delta + hits.length) % hits.length;
+    updateFindCount();
+    revealHit();
+  }
+
+  function openFind() {
+    findbar.hidden = false;
+    findOpen.classList.add('is-on');
+    findInput.focus();
+    findInput.select();
+    if (findInput.value.trim()) runSearch();
+  }
+
+  function closeFind() {
+    clearHits();
+    updateFindCount();
+    findbar.hidden = true;
+    findOpen.classList.remove('is-on');
+    findInput.value = '';
+    out.scrollTop = 0;
   }
 
   function update(scrollTop) {
@@ -570,7 +685,43 @@
     }
   });
 
+  findOpen.addEventListener('click', () => {
+    if (findbar.hidden) openFind();
+    else closeFind();
+  });
+
+  findbar.addEventListener('keydown', (event) => {
+    if (event.key === 'Enter') {
+      event.preventDefault();
+      stepHit(event.shiftKey ? -1 : 1);
+    } else if (event.key === 'Escape') {
+      event.preventDefault();
+      closeFind();
+      out.focus();
+    }
+  });
+
+  document.getElementById('find-next').addEventListener('click', () => stepHit(1));
+  document.getElementById('find-prev').addEventListener('click', () => stepHit(-1));
+  document.getElementById('find-close').addEventListener('click', closeFind);
+
+  let findTimer = 0;
+  findInput.addEventListener('input', () => {
+    window.clearTimeout(findTimer);
+    findTimer = window.setTimeout(runSearch, 80);
+  });
+
   document.addEventListener('keydown', (event) => {
+    if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'f') {
+      event.preventDefault();
+      openFind();
+      return;
+    }
+    if (event.key === 'Escape' && !findbar.hidden) {
+      event.preventDefault();
+      closeFind();
+      return;
+    }
     if ((event.metaKey || event.ctrlKey) && event.key === 'Enter') {
       event.preventDefault();
       update(true);
