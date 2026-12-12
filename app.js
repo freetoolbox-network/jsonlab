@@ -15,7 +15,7 @@
       path: '/query/',
       title: 'JSON Query — JSONLAB',
       description: 'Read any value from a JSON document with a simple path like user.tags[0].',
-      views: false,
+      views: true,
       indent: true,
       formatButton: false,
       pathInput: true,
@@ -34,7 +34,7 @@
       path: '/schema/',
       title: 'JSON to JSON Schema — JSONLAB',
       description: 'Generate a draft-07 JSON Schema from any JSON document, locally.',
-      views: false,
+      views: true,
       indent: true,
       formatButton: false,
       empty: 'Nothing to convert yet',
@@ -349,6 +349,16 @@
     outMeta.textContent = `${label} · ${formatBytes(bytesOf(text))}`;
   }
 
+  function renderJsonValue(value, label) {
+    if (state.mode === 'tree') {
+      renderTree(value);
+      outMeta.textContent = `Tree · ${formatBytes(bytesOf(pretty(value)))}`;
+      return;
+    }
+    const text = state.mode === 'min' ? JSON.stringify(value) : pretty(value);
+    setOut(text, state.mode === 'min' ? 'Minified' : label);
+  }
+
   function render() {
     if (!state.valid) {
       emptyState();
@@ -356,13 +366,7 @@
     }
 
     if (state.tool === 'format') {
-      if (state.mode === 'tree') {
-        renderTree(state.value);
-        outMeta.textContent = `Tree · ${formatBytes(bytesOf(pretty(state.value)))}`;
-        return;
-      }
-      const text = state.mode === 'min' ? JSON.stringify(state.value) : pretty(state.value);
-      setOut(text, state.mode === 'min' ? 'Minified' : 'Formatted');
+      renderJsonValue(state.value, 'Formatted');
       return;
     }
 
@@ -384,8 +388,7 @@
         }
         return;
       }
-      const text = pretty(result.value);
-      setOut(text, 'Match');
+      renderJsonValue(result.value, 'Match');
       return;
     }
 
@@ -395,7 +398,7 @@
     }
 
     if (state.tool === 'schema') {
-      setOut(pretty(toSchema(state.value)), 'Schema');
+      renderJsonValue(toSchema(state.value), 'Schema');
     }
   }
 
@@ -538,10 +541,14 @@
       return state.mode === 'min' ? JSON.stringify(state.value) : pretty(state.value);
     }
     if (state.tool === 'typescript') return toTypeScript(state.value);
-    if (state.tool === 'schema') return pretty(toSchema(state.value));
+    if (state.tool === 'schema') {
+      const schema = toSchema(state.value);
+      return state.mode === 'min' ? JSON.stringify(schema) : pretty(schema);
+    }
     if (state.tool === 'query') {
       const result = readPath(state.value, pathInput.value);
-      return result.ok ? pretty(result.value) : '';
+      if (!result.ok) return '';
+      return state.mode === 'min' ? JSON.stringify(result.value) : pretty(result.value);
     }
     return '';
   };
