@@ -3,12 +3,12 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>JSONLAB — format, minify and explore JSON</title>
-<meta name="description" content="Paste JSON and read it back formatted, minified or as an explorable tree. Everything runs in your browser.">
+<title>JSON Formatter — JSONLAB</title>
+<meta name="description" content="Format, minify and explore JSON in your browser. Nothing is uploaded.">
 <meta name="theme-color" content="#080a10">
 <link rel="stylesheet" href="app.css">
 </head>
-<body>
+<body data-tool="format">
 
 <div class="glow glow--one" aria-hidden="true"></div>
 <div class="glow glow--two" aria-hidden="true"></div>
@@ -20,22 +20,12 @@
     <span class="chip">local</span>
   </div>
 
-  <div class="chrome__actions">
-    <div class="seg" role="tablist" aria-label="Result view">
-      <button class="seg__item is-on" role="tab" data-mode="pretty" aria-selected="true">Formatted</button>
-      <button class="seg__item" role="tab" data-mode="min" aria-selected="false">Minified</button>
-      <button class="seg__item" role="tab" data-mode="tree" aria-selected="false">Tree</button>
-    </div>
-
-    <label class="indent">
-      <span>Indent</span>
-      <select id="indent">
-        <option value="2">2</option>
-        <option value="4">4</option>
-        <option value="tab">tab</option>
-      </select>
-    </label>
-  </div>
+  <nav class="tools" aria-label="JSON tools">
+    <a class="tool is-on" href="/" data-tool="format">Formatter</a>
+    <a class="tool" href="/query/" data-tool="query">Query</a>
+    <a class="tool" href="/typescript/" data-tool="typescript">TypeScript</a>
+    <a class="tool" href="/schema/" data-tool="schema">Schema</a>
+  </nav>
 </header>
 
 <main class="workspace">
@@ -68,16 +58,41 @@
   <section class="card card--out">
     <header class="card__head">
       <h2 class="card__title">Result</h2>
+
       <div class="card__tools">
-        <span class="card__meta" id="out-meta">—</span>
-        <button class="btn btn--solid" id="format" type="button">Format</button>
-        <button class="btn btn--ghost" id="copy" type="button">Copy</button>
+        <div class="seg" id="view-seg" role="tablist" aria-label="Result view">
+          <button class="seg__item is-on" role="tab" data-mode="pretty" aria-selected="true">Formatted</button>
+          <button class="seg__item" role="tab" data-mode="min" aria-selected="false">Minified</button>
+          <button class="seg__item" role="tab" data-mode="tree" aria-selected="false">Tree</button>
+        </div>
+
+        <label class="indent" id="indent-wrap">
+          <span>Indent</span>
+          <select id="indent">
+            <option value="2">2</option>
+            <option value="4">4</option>
+            <option value="tab">tab</option>
+          </select>
+        </label>
+
       </div>
     </header>
+
+    <div class="querybar" id="path-wrap" hidden>
+      <span class="querybar__prefix" aria-hidden="true">/</span>
+      <input id="path" type="text" spellcheck="false" autocomplete="off" placeholder="author.name or tags[0]">
+      <span class="querybar__hint">dot path</span>
+    </div>
 
     <div class="out" id="out" aria-live="polite">
       <p class="out__hint">Formatted JSON appears here.</p>
     </div>
+
+    <footer class="card__foot card__foot--out">
+      <span class="card__meta" id="out-meta">—</span>
+      <button class="btn btn--solid" id="format" type="button">Format</button>
+      <button class="btn btn--ghost" id="copy" type="button">Copy</button>
+    </footer>
   </section>
 
 </main>
