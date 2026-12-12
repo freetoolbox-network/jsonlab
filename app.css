@@ -190,13 +190,45 @@ button, select, textarea { font: inherit; color: inherit; }
   flex: 1;
   min-height: 0;
   width: 100%;
-  max-width: 1560px;
+  max-width: 1640px;
   margin: 0 auto;
   padding: 20px 28px 24px;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 300px;
   gap: 18px;
 }
+
+.card--in { grid-column: 1; }
+.card--out { grid-column: 2; }
+
+.adrail { grid-column: 3; display: flex; flex-direction: column; gap: 18px; }
+
+.ad {
+  display: flex;
+  flex: 0 0 auto;
+  height: 250px;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 250px;
+  padding: 14px;
+  border: 1px dashed rgba(255, 255, 255, .12);
+  border-radius: 18px;
+  background: rgba(255, 255, 255, .018);
+  color: #4d5568;
+  text-align: center;
+}
+.ad__label {
+  font-family: var(--mono);
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: .18em;
+  text-transform: uppercase;
+}
+.ad__size { font-family: var(--mono); font-size: 10.5px; color: #3d465c; }
+.ad a { color: #a5b4fc; font-size: 12.5px; text-decoration: none; }
+.ad a:hover { text-decoration: underline; }
 
 .card {
   display: flex;
@@ -488,12 +520,32 @@ button, select, textarea { font: inherit; color: inherit; }
 
 /* ---------- responsive ---------- */
 
+@media (max-width: 1359px) {
+  body { height: auto; min-height: 100dvh; overflow: auto; }
+  .workspace {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    padding-bottom: 26px;
+  }
+  .card--in { height: min(46dvh, 420px); }
+  .card--out { height: min(56dvh, 520px); }
+  .adrail { grid-column: 1 / -1; }
+  .ad {
+    width: 100%;
+    max-width: 970px;
+    height: 92px;
+    min-height: 0;
+    margin: 0 auto;
+    flex-direction: row;
+    gap: 10px;
+  }
+  .ad__size::after { content: ""; }
+}
+
 @media (max-width: 1080px) {
   .card__meta { display: none; }
 }
 
 @media (max-width: 860px) {
-  body { min-height: 100dvh; overflow: auto; }
   .chrome { flex-wrap: wrap; gap: 8px; padding: 10px 14px; }
   .tools { width: 100%; margin: 0 -14px; padding: 0 14px 2px; }
   .tool { padding: 6px 10px; }
@@ -508,7 +560,10 @@ button, select, textarea { font: inherit; color: inherit; }
   }
   .card { border-radius: 14px; }
   .card--in { min-height: 210px; height: 32dvh; }
-  .card--out { min-height: 420px; }
+  .card--out { min-height: 420px; height: auto; }
+  .card--in, .card--out, .adrail { grid-column: 1 / -1; }
+  .adrail { gap: 12px; }
+  .ad { max-width: none; height: 100px; min-height: 0; border-radius: 14px; }
   .card__head { gap: 8px; }
   .card__tools { gap: 8px; width: 100%; justify-content: space-between; }
   .card__head { flex-wrap: wrap; }
