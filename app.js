@@ -39,10 +39,22 @@
       formatButton: false,
       empty: 'Nothing to convert yet',
     },
+    diff: {
+      path: '/diff/',
+      title: 'JSON Diff — JSONLAB',
+      description: 'Compare two JSON documents and spot changed, added and removed lines locally.',
+      views: false,
+      indent: false,
+      formatButton: false,
+      dualInput: true,
+      empty: 'Nothing to compare yet',
+    },
   };
-  const ORDER = ['format', 'query', 'typescript', 'schema'];
+  const ORDER = ['format', 'query', 'typescript', 'schema', 'diff'];
 
   const src = document.getElementById('src');
+  const srcB = document.getElementById('src-b');
+  const paneB = document.getElementById('pane-b');
   const out = document.getElementById('out');
   const indentSelect = document.getElementById('indent');
   const status = document.getElementById('status');
@@ -370,6 +382,11 @@
   }
 
   function paintResult() {
+    if (state.tool === 'diff') {
+      renderDiff();
+      return;
+    }
+
     if (!state.valid) {
       emptyState();
       return;
@@ -410,6 +427,107 @@
     if (state.tool === 'schema') {
       renderJsonValue(toSchema(state.value), 'Schema');
     }
+
+  }
+
+  function renderDiff() {
+    const rawA = src.value;
+    const rawB = srcB.value;
+
+    if (!rawA.trim() && !rawB.trim()) {
+      out.innerHTML = `<div class="empty"><span class="empty__glyph" aria-hidden="true">±</span><p class="empty__title">Nothing to compare yet</p><p class="empty__text">Paste the original in A and the changed JSON in B.</p></div>`;
+      outMeta.textContent = '';
+      return;
+    }
+
+    let aLines = rawA ? prettySafe(rawA) : '';
+    let bLines = rawB ? prettySafe(rawB) : '';
+
+    if (aLines === null || bLines === null) {
+      const bad = aLines === null ? 'Original A' : 'Changed B';
+      out.innerHTML = `<p class="out__hint">${escapeHtml(bad)} is not valid JSON yet.</p>`;
+      outMeta.textContent = 'Invalid JSON';
+      return;
+    }
+
+    aLines = aLines.split('\n');
+    bLines = bLines.split('\n');
+
+    const lcs = diffLcs(aLines, bLines);
+    const rows = [];
+    let lnA = 0;
+    let lnB = 0;
+    let added = 0;
+    let removed = 0;
+
+    lcs.forEach((line) => {
+      const ai = aLines.indexOf(line, lnA);
+      const bi = bLines.indexOf(line, lnB);
+
+      while (lnA < ai) {
+        rows.push({ type: 'del', n: lnA + 1, text: aLines[lnA] });
+        removed += 1;
+        lnA += 1;
+      }
+      while (lnB < bi) {
+        rows.push({ type: 'add', n: lnB + 1, text: bLines[lnB] });
+        added += 1;
+        lnB += 1;
+      }
+
+      rows.push({ type: 'same', nA: lnA + 1, nB: lnB + 1, text: line });
+      lnA += 1;
+      lnB += 1;
+    });
+
+    while (lnA < aLines.length) {
+      rows.push({ type: 'del', n: lnA + 1, text: aLines[lnA] });
+      removed += 1;
+      lnA += 1;
+    }
+    while (lnB < bLines.length) {
+      rows.push({ type: 'add', n: lnB + 1, text: bLines[lnB] });
+      added += 1;
+      lnB += 1;
+    }
+
+    out.innerHTML = rows.slice(0, MAX_LINES).map((row) => {
+      const n = row.type === 'same' ? `${row.nA}/${row.nB}` : String(row.n);
+      const sign = row.type === 'del' ? '−' : row.type === 'add' ? '+' : '';
+      return `<div class="drow drow--${row.type}"><span class="dln">${n}</span><span class="dsign">${sign}</span><span class="dcode">${paint(row.text)}</span></div>`;
+    }).join('');
+
+    outMeta.textContent = added || removed ? `${added} added · ${removed} removed` : 'No differences';
+  }
+
+  function prettySafe(raw) {
+    try {
+      return JSON.stringify(JSON.parse(raw), null, gapChar());
+    } catch {
+      return null;
+    }
+  }
+
+  function diffLcs(a, b) {
+    const rows = Array.from({ length: a.length + 1 }, () => new Uint16Array(b.length + 1));
+    for (let i = a.length - 1; i >= 0; i--) {
+      for (let j = b.length - 1; j >= 0; j--) {
+        rows[i][j] = a[i] === b[j] ? rows[i + 1][j + 1] + 1 : Math.max(rows[i + 1][j], rows[i][j + 1]);
+      }
+    }
+    const result = [];
+    let i = 0;
+    let j = 0;
+    while (i < a.length && j < b.length) {
+      if (a[i] === b[j]) {
+        result.push(a[i]); i += 1; j += 1;
+      } else if (rows[i + 1][j] >= rows[i][j + 1]) {
+        i += 1;
+      } else {
+        j += 1;
+      }
+    }
+    return result;
   }
 
   function render() {
@@ -536,7 +654,8 @@
       state.value = undefined;
       state.error = '';
       setStatus('Waiting for input', 'idle');
-      render();
+      if (state.tool === 'diff') render();
+      else render();
       return;
     }
 
@@ -544,8 +663,17 @@
       state.value = JSON.parse(state.text);
       state.valid = true;
       state.error = '';
-      setStatus('Valid JSON', 'ok');
-      scheduleHistory(fresh);
+      if (state.tool === 'diff') {
+        try {
+          JSON.parse(srcB.value);
+          setStatus('Both documents valid', 'ok');
+        } catch (error) {
+          setStatus(srcB.value.trim() ? 'Document B is invalid' : 'Waiting for document B', srcB.value.trim() ? 'bad' : 'idle');
+        }
+      } else {
+        setStatus('Valid JSON', 'ok');
+        scheduleHistory(fresh);
+      }
     } catch (error) {
       state.valid = false;
       state.value = undefined;
@@ -776,6 +904,13 @@
     indentWrap.hidden = !TOOLS[id].indent;
     pathWrap.hidden = !TOOLS[id].pathInput;
     formatButton.hidden = !TOOLS[id].formatButton;
+    paneB.hidden = !TOOLS[id].dualInput;
+    if (TOOLS[id].dualInput) {
+      document.querySelector('.card--in').classList.add('is-dual');
+      src.placeholder = 'Paste the original JSON here';
+    } else {
+      document.querySelector('.card--in').classList.remove('is-dual');
+    }
 
     document.title = TOOLS[id].title;
     const meta = document.querySelector('meta[name="description"]');
@@ -804,7 +939,30 @@
   src.addEventListener('input', (event) => {
     const fresh = /^insertFrom(Paste|Drop)$/.test(event.inputType || '');
     window.clearTimeout(timer);
-    timer = window.setTimeout(() => update(false, fresh), 160);
+    timer = window.setTimeout(() => {
+      if (state.tool === 'diff') render();
+      else update(false, fresh);
+    }, 160);
+  });
+
+  srcB.addEventListener('input', () => {
+    window.clearTimeout(timer);
+    timer = window.setTimeout(() => {
+      if (state.tool === 'diff') {
+        try {
+          JSON.parse(src.value);
+          try {
+            JSON.parse(srcB.value);
+            setStatus('Both documents valid', 'ok');
+          } catch {
+            setStatus(srcB.value.trim() ? 'Document B is invalid' : 'Waiting for document B', srcB.value.trim() ? 'bad' : 'idle');
+          }
+        } catch {
+          setStatus(src.value.trim() ? 'Document A is invalid' : 'Waiting for document A', src.value.trim() ? 'bad' : 'idle');
+        }
+        render();
+      }
+    }, 160);
   });
 
   indentSelect.addEventListener('change', () => update(false));
@@ -832,6 +990,15 @@
   });
 
   const loadSample = () => {
+    if (state.tool === 'diff') {
+      src.value = JSON.stringify({ project: 'JSONLAB', version: '1.0.0', enabled: true, tags: ['json', 'formatter'] }, null, 2);
+      srcB.value = JSON.stringify({ project: 'JSONLAB', version: '1.1.0', enabled: true, tags: ['json', 'diff'], score: 4.75 }, null, 2);
+      update(false, true);
+      render();
+      src.focus();
+      src.scrollTop = 0;
+      return;
+    }
     src.value = JSON.stringify(sample, null, 2);
     update(true, true);
     if (state.tool === 'query' && !pathInput.value) pathInput.value = 'author.name';
@@ -854,6 +1021,16 @@
   });
 
   const currentText = () => {
+    if (state.tool === 'diff') {
+      try {
+        if (!src.value.trim() || !srcB.value.trim()) return '';
+        JSON.parse(src.value);
+        JSON.parse(srcB.value);
+        return prettySafe(srcB.value);
+      } catch {
+        return '';
+      }
+    }
     if (!state.valid) return '';
     if (state.tool === 'format') {
       return state.mode === 'min' ? JSON.stringify(state.value) : pretty(state.value);
