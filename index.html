@@ -75,8 +75,23 @@
           </select>
         </label>
 
+        <button class="icon-btn" id="find-open" type="button" aria-label="Find in result" title="Find in result (⌘F)">
+          <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7">
+            <circle cx="6.8" cy="6.8" r="4.3"></circle>
+            <path d="M10.1 10.1 14 14" stroke-linecap="round"></path>
+          </svg>
+        </button>
+
       </div>
     </header>
+
+    <div class="findbar" id="findbar" hidden>
+      <input id="find" type="text" spellcheck="false" autocomplete="off" placeholder="Find in result" aria-label="Find in result">
+      <span class="findbar__count" id="find-count">0 / 0</span>
+      <button class="icon-btn icon-btn--sm" id="find-prev" type="button" aria-label="Previous match" title="Previous (Shift+Enter)">↑</button>
+      <button class="icon-btn icon-btn--sm" id="find-next" type="button" aria-label="Next match" title="Next (Enter)">↓</button>
+      <button class="icon-btn icon-btn--sm" id="find-close" type="button" aria-label="Close find" title="Close (Esc)">✕</button>
+    </div>
 
     <div class="querybar" id="path-wrap" hidden>
       <span class="querybar__prefix" aria-hidden="true">/</span>
