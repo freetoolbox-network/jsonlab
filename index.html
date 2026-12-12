@@ -25,6 +25,7 @@
     <a class="tool" href="/query/" data-tool="query">Query</a>
     <a class="tool" href="/typescript/" data-tool="typescript">TypeScript</a>
     <a class="tool" href="/schema/" data-tool="schema">Schema</a>
+    <a class="tool" href="/diff/" data-tool="diff">Diff</a>
   </nav>
 </header>
 
@@ -36,14 +37,23 @@
       <span class="card__meta" id="src-meta">empty</span>
     </header>
 
-    <textarea id="src" class="editor" spellcheck="false" autocomplete="off"
-      placeholder='Paste JSON here, for example:
+    <div class="pane" id="pane-a">
+      <div class="pane__bar"><span class="pane__which">A</span>original</div>
+      <textarea id="src" class="editor" spellcheck="false" autocomplete="off"
+        placeholder='Paste JSON here, for example:
 
 {
   "name": "FreeToolBox",
   "ready": true,
   "tools": ["format", "minify", "tree"]
 }'></textarea>
+    </div>
+
+    <div class="pane" id="pane-b" hidden>
+      <div class="pane__bar"><span class="pane__which">B</span>changed</div>
+      <textarea id="src-b" class="editor" spellcheck="false" autocomplete="off"
+        placeholder='Paste the second version here'></textarea>
+    </div>
 
     <footer class="card__foot">
       <button class="text-btn" id="sample" type="button">Sample</button>
