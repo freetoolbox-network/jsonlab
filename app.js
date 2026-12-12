@@ -59,6 +59,12 @@
   const findInput = document.getElementById('find');
   const findCount = document.getElementById('find-count');
   const findOpen = document.getElementById('find-open');
+  const historyOpen = document.getElementById('history-open');
+  const historyCount = document.getElementById('history-count');
+  const historyModal = document.getElementById('history');
+  const historyList = document.getElementById('history-list');
+  const historyClose = document.getElementById('history-close');
+  const historyClear = document.getElementById('history-clear');
   const tabs = Array.from(document.querySelectorAll('.seg__item'));
   const navLinks = Array.from(document.querySelectorAll('.tool'));
 
@@ -517,7 +523,7 @@
     out.scrollTop = 0;
   }
 
-  function update(scrollTop) {
+  function update(scrollTop, fresh) {
     state.text = src.value;
     const trimmed = state.text.trim();
 
@@ -539,6 +545,7 @@
       state.valid = true;
       state.error = '';
       setStatus('Valid JSON', 'ok');
+      scheduleHistory(fresh);
     } catch (error) {
       state.valid = false;
       state.value = undefined;
@@ -549,6 +556,201 @@
     render();
     if (scrollTop) out.scrollTop = 0;
   }
+
+  /* ---------- local history ---------- */
+
+  const HISTORY_KEY = 'jsonlab.history.v1';
+  const HISTORY_MAX = 20;
+  const HISTORY_MAX_CHARS = 200000;
+  const SESSION_MERGE_MS = 5 * 60 * 1000;
+
+  let history = readHistory();
+  let clearArmed = 0;
+
+  function readHistory() {
+    try {
+      const raw = JSON.parse(localStorage.getItem(HISTORY_KEY) || '[]');
+      if (!Array.isArray(raw)) return [];
+      return raw.filter((item) => item && typeof item.text === 'string').slice(0, HISTORY_MAX);
+    } catch {
+      return [];
+    }
+  }
+
+  function writeHistory() {
+    try {
+      localStorage.setItem(HISTORY_KEY, JSON.stringify(history));
+    } catch {
+      /* private mode or full quota — history is best effort */
+    }
+  }
+
+  const shortValue = (value) => {
+    if (value === null) return 'null';
+    if (Array.isArray(value)) return `[${value.length}]`;
+    if (typeof value === 'object') return '{…}';
+    if (typeof value === 'string') {
+      const quoted = JSON.stringify(value);
+      return quoted.length > 20 ? `${quoted.slice(0, 18)}…"` : quoted;
+    }
+    return String(value);
+  };
+
+  const describeValue = (value) => {
+    if (Array.isArray(value)) {
+      if (!value.length) return '[ ]';
+      return `[ ${plural(value.length, 'item')} · ${shortValue(value[0])} ]`;
+    }
+    if (value && typeof value === 'object') {
+      const keys = Object.keys(value);
+      if (!keys.length) return '{ }';
+      const parts = keys.slice(0, 2).map((key) => `${key}: ${shortValue(value[key])}`);
+      return `{ ${parts.join(', ')}${keys.length > 2 ? `, +${keys.length - 2}` : ''} }`;
+    }
+    return shortValue(value);
+  };
+
+  function updateHistoryCount() {
+    historyCount.textContent = String(history.length);
+    historyCount.hidden = history.length === 0;
+  }
+
+  function timeAgo(ts) {
+    const sec = Math.max(0, Math.round((Date.now() - ts) / 1000));
+    if (sec < 45) return 'just now';
+    if (sec < 3600) return `${Math.max(1, Math.round(sec / 60))} min ago`;
+    if (sec < 86400) return `${Math.round(sec / 3600)} h ago`;
+    const days = Math.round(sec / 86400);
+    if (days < 7) return `${days} d ago`;
+    return new Date(ts).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+  }
+
+  const isSampleText = (text) => text === JSON.stringify(sample, null, 2);
+
+  function remember(text, value, fresh) {
+    if (!text || text.length > HISTORY_MAX_CHARS || isSampleText(text)) return;
+
+    const label = describeValue(value);
+    const lines = text.split('\n').length;
+    const last = history[0];
+
+    if (!fresh && last && last.label === label && Date.now() - last.t < SESSION_MERGE_MS) {
+      Object.assign(last, { text, size: bytesOf(text), lines, t: Date.now() });
+      writeHistory();
+      updateHistoryCount();
+      return;
+    }
+
+    history = history.filter((item) => item.text !== text);
+    history.unshift({
+      id: `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`,
+      t: Date.now(),
+      text,
+      size: bytesOf(text),
+      lines,
+      label,
+    });
+    history = history.slice(0, HISTORY_MAX);
+    writeHistory();
+    updateHistoryCount();
+  }
+
+  let historyTimer = 0;
+  let historyFresh = false;
+
+  function scheduleHistory(fresh) {
+    historyFresh = Boolean(fresh);
+    window.clearTimeout(historyTimer);
+    historyTimer = window.setTimeout(() => {
+      if (state.valid) remember(state.text, state.value, historyFresh);
+    }, 900);
+  }
+
+  function renderHistory() {
+    if (!history.length) {
+      historyList.innerHTML = '<li class="hist__empty">Nothing saved yet.<br>Any document that parses is added here automatically.</li>';
+      return;
+    }
+
+    historyList.innerHTML = history.map((item) => `
+      <li class="hist__item">
+        <button class="hist__open" type="button" data-history-open="${item.id}">
+          <span class="hist__shape">${escapeHtml(item.label || 'Document')}</span>
+          <span class="hist__meta">${plural(item.lines || 1, 'line')} · ${formatBytes(item.size)} · ${timeAgo(item.t)}</span>
+        </button>
+        <button class="hist__del" type="button" data-history-del="${item.id}" aria-label="Remove from history">✕</button>
+      </li>`).join('');
+  }
+
+  function openHistory() {
+    renderHistory();
+    historyModal.hidden = false;
+    historyOpen.setAttribute('aria-expanded', 'true');
+    document.body.classList.add('is-locked');
+    historyClose.focus();
+  }
+
+  function closeHistory() {
+    historyModal.hidden = true;
+    historyOpen.setAttribute('aria-expanded', 'false');
+    document.body.classList.remove('is-locked');
+    clearArmed = 0;
+    historyClear.textContent = 'Clear all';
+  }
+
+  function restoreHistory(id) {
+    const item = history.find((entry) => entry.id === id);
+    if (!item) return;
+    src.value = item.text;
+    update(true, true);
+    closeHistory();
+    src.focus();
+    src.setSelectionRange(0, 0);
+    src.scrollTop = 0;
+  }
+
+  historyOpen.addEventListener('click', () => {
+    if (historyModal.hidden) openHistory();
+    else closeHistory();
+  });
+
+  historyClose.addEventListener('click', closeHistory);
+  historyModal.querySelector('[data-history-close]').addEventListener('click', closeHistory);
+
+  historyList.addEventListener('click', (event) => {
+    const open = event.target.closest('[data-history-open]');
+    if (open) {
+      restoreHistory(open.dataset.historyOpen);
+      return;
+    }
+    const remove = event.target.closest('[data-history-del]');
+    if (remove) {
+      history = history.filter((item) => item.id !== remove.dataset.historyDel);
+      writeHistory();
+      updateHistoryCount();
+      renderHistory();
+    }
+  });
+
+  historyClear.addEventListener('click', () => {
+    if (!history.length) return;
+    if (clearArmed && Date.now() - clearArmed < 3000) {
+      history = [];
+      writeHistory();
+      updateHistoryCount();
+      renderHistory();
+      closeHistory();
+      return;
+    }
+    clearArmed = Date.now();
+    historyClear.textContent = 'Sure?';
+    window.setTimeout(() => {
+      if (Date.now() - clearArmed >= 3000) {
+        clearArmed = 0;
+        historyClear.textContent = 'Clear all';
+      }
+    }, 3100);
+  });
 
   /* ---------- tools ---------- */
 
@@ -599,9 +801,10 @@
   /* ---------- events ---------- */
 
   let timer = 0;
-  src.addEventListener('input', () => {
+  src.addEventListener('input', (event) => {
+    const fresh = /^insertFrom(Paste|Drop)$/.test(event.inputType || '');
     window.clearTimeout(timer);
-    timer = window.setTimeout(() => update(false), 160);
+    timer = window.setTimeout(() => update(false, fresh), 160);
   });
 
   indentSelect.addEventListener('change', () => update(false));
@@ -630,7 +833,7 @@
 
   const loadSample = () => {
     src.value = JSON.stringify(sample, null, 2);
-    update(true);
+    update(true, true);
     if (state.tool === 'query' && !pathInput.value) pathInput.value = 'author.name';
     if (state.valid) render();
     src.focus();
@@ -646,7 +849,7 @@
 
   document.getElementById('clear').addEventListener('click', () => {
     src.value = '';
-    update(false);
+    update(false, true);
     src.focus();
   });
 
@@ -722,6 +925,11 @@
       closeFind();
       return;
     }
+    if (event.key === 'Escape' && !historyModal.hidden) {
+      event.preventDefault();
+      closeHistory();
+      return;
+    }
     if ((event.metaKey || event.ctrlKey) && event.key === 'Enter') {
       event.preventDefault();
       update(true);
@@ -730,4 +938,5 @@
 
   setTool(toolFromPath(window.location.pathname), false);
   update(false);
+  updateHistoryCount();
 })();
