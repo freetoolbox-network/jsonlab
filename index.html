@@ -48,6 +48,7 @@
     <footer class="card__foot">
       <button class="text-btn" id="sample" type="button">Sample</button>
       <button class="text-btn" id="clear" type="button">Clear</button>
+      <button class="text-btn" id="history-open" type="button" aria-haspopup="dialog" aria-expanded="false">History<span class="count" id="history-count" hidden>0</span></button>
       <span class="status" id="status" data-tone="idle">
         <span class="status__dot" aria-hidden="true"></span>
         <span class="status__text" id="status-text">Waiting for input</span>
@@ -118,6 +119,19 @@
   </aside>
 
 </main>
+
+<div class="hist" id="history" hidden>
+  <div class="hist__backdrop" data-history-close></div>
+  <section class="hist__panel" role="dialog" aria-modal="true" aria-labelledby="hist-title">
+    <header class="hist__head">
+      <h2 class="hist__title" id="hist-title">Recent documents</h2>
+      <button class="text-btn" id="history-clear" type="button">Clear all</button>
+      <button class="icon-btn icon-btn--sm" id="history-close" type="button" aria-label="Close history">✕</button>
+    </header>
+    <ul class="hist__list" id="history-list"></ul>
+    <p class="hist__note">Stored in this browser only · nothing is uploaded</p>
+  </section>
+</div>
 
 <script src="/app.js"></script>
 </body>
