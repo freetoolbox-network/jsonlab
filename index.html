@@ -3,19 +3,30 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>JSONLAB — format, minify, explore JSON</title>
-<meta name="description" content="Paste JSON and see it formatted, minified or as an explorable tree. Everything runs in your browser.">
-<meta name="theme-color" content="#fbf9f6">
+<title>JSONLAB — format, minify and explore JSON</title>
+<meta name="description" content="Paste JSON and read it back formatted, minified or as an explorable tree. Everything runs in your browser.">
+<meta name="theme-color" content="#080a10">
 <link rel="stylesheet" href="app.css">
 </head>
 <body>
 
-<header class="bar">
-  <div class="bar__left">
-    <span class="brand">JSON<i>·</i>LAB</span>
-    <span class="bar__note">browser only</span>
+<div class="glow glow--one" aria-hidden="true"></div>
+<div class="glow glow--two" aria-hidden="true"></div>
+
+<header class="chrome">
+  <div class="chrome__brand">
+    <span class="mark" aria-hidden="true">{&nbsp;}</span>
+    <span class="wordmark">JSON<em>LAB</em></span>
+    <span class="chip">local</span>
   </div>
-  <div class="bar__right">
+
+  <div class="chrome__actions">
+    <div class="seg" role="tablist" aria-label="Result view">
+      <button class="seg__item is-on" role="tab" data-mode="pretty" aria-selected="true">Formatted</button>
+      <button class="seg__item" role="tab" data-mode="min" aria-selected="false">Minified</button>
+      <button class="seg__item" role="tab" data-mode="tree" aria-selected="false">Tree</button>
+    </div>
+
     <label class="indent">
       <span>Indent</span>
       <select id="indent">
@@ -27,50 +38,49 @@
   </div>
 </header>
 
-<main class="stack">
+<main class="workspace">
 
-  <section class="sheet">
-    <div class="sheet__head">
-      <h1 class="sheet__title">Input</h1>
-      <span class="sheet__meta" id="src-meta">empty</span>
-    </div>
-    <textarea id="src" class="src" spellcheck="false" autocomplete="off"
-      placeholder='{ "paste": "json here" }'></textarea>
-    <div class="sheet__foot">
-      <button class="ghost" id="sample" type="button">Load sample</button>
-      <button class="ghost" id="clear" type="button">Clear</button>
-      <span class="kbd">⌘ / Ctrl + Enter to format</span>
-    </div>
+  <section class="card card--in">
+    <header class="card__head">
+      <h1 class="card__title">Input</h1>
+      <span class="card__meta" id="src-meta">empty</span>
+    </header>
+
+    <textarea id="src" class="editor" spellcheck="false" autocomplete="off"
+      placeholder='Paste JSON here, for example:
+
+{
+  "name": "FreeToolBox",
+  "ready": true,
+  "tools": ["format", "minify", "tree"]
+}'></textarea>
+
+    <footer class="card__foot">
+      <button class="text-btn" id="sample" type="button">Sample</button>
+      <button class="text-btn" id="clear" type="button">Clear</button>
+      <span class="status" id="status" data-tone="idle">
+        <span class="status__dot" aria-hidden="true"></span>
+        <span class="status__text" id="status-text">Waiting for input</span>
+      </span>
+    </footer>
   </section>
 
-  <div class="between">
-    <button class="primary" id="format" type="button">Format</button>    <div class="tabs" role="tablist" aria-label="Result view">
-      <button role="tab" class="tab is-on" data-mode="pretty" aria-selected="true">Formatted</button>
-      <button role="tab" class="tab" data-mode="min" aria-selected="false">Minified</button>
-      <button role="tab" class="tab" data-mode="tree" aria-selected="false">Tree</button>
-    </div>
-    <button class="ghost" id="copy" type="button">Copy</button>
-  </div>
+  <section class="card card--out">
+    <header class="card__head">
+      <h2 class="card__title">Result</h2>
+      <div class="card__tools">
+        <span class="card__meta" id="out-meta">—</span>
+        <button class="btn btn--solid" id="format" type="button">Format</button>
+        <button class="btn btn--ghost" id="copy" type="button">Copy</button>
+      </div>
+    </header>
 
-  <section class="sheet sheet--out">
-    <div class="sheet__head">
-      <span class="sheet__title">Result</span>
-      <span class="sheet__meta" id="out-meta">—</span>
-    </div>
     <div class="out" id="out" aria-live="polite">
-      <p class="out__empty">Formatted JSON appears here.</p>
+      <p class="out__hint">Formatted JSON appears here.</p>
     </div>
   </section>
 
 </main>
-
-<footer class="status" id="status" data-tone="idle">
-  <span class="status__dot" aria-hidden="true"></span>
-  <span class="status__text" id="status-text">Waiting for input</span>
-  <span class="status__spacer"></span>
-  <span class="status__stat" id="stat-lines">0 lines</span>
-  <span class="status__stat" id="stat-bytes">0 B</span>
-</footer>
 
 <script src="app.js"></script>
 </body>
