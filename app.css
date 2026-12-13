@@ -278,8 +278,12 @@ button, select, textarea { font: inherit; color: inherit; }
 body[data-tool="diff"] .card--in.is-dual {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  grid-template-rows: 1fr;
+  grid-template-rows: auto minmax(0, 1fr) auto;
 }
+body[data-tool="diff"] .card--in.is-dual .card__head { grid-area: 1 / 1 / 2 / -1; }
+body[data-tool="diff"] .card--in.is-dual #pane-a { grid-area: 2 / 1 / 3 / 2; }
+body[data-tool="diff"] .card--in.is-dual #pane-b { grid-area: 2 / 2 / 3 / 3; }
+body[data-tool="diff"] .card--in.is-dual .card__foot { grid-area: 3 / 1 / 4 / -1; }
 body[data-tool="diff"] .card--in.is-dual .pane + .pane { border-top: 0; border-left: 1px solid var(--line); }
 body[data-tool="diff"] .card--in.is-dual .pane { min-width: 0; }
 
@@ -827,8 +831,12 @@ mark.hit.is-on {
   .card { border-radius: 14px; }
   .card--in { min-height: 210px; height: 32dvh; }
   body[data-tool="diff"] .card--in { height: auto; min-height: 0; }
-  body[data-tool="diff"] .card--in.is-dual { display: flex; }
-  body[data-tool="diff"] .pane { flex: none; height: 150px; }
+  body[data-tool="diff"] .card--in.is-dual { display: flex; flex-direction: column; }
+  body[data-tool="diff"] .card--in.is-dual .card__head,
+  body[data-tool="diff"] .card--in.is-dual #pane-a,
+  body[data-tool="diff"] .card--in.is-dual #pane-b,
+  body[data-tool="diff"] .card--in.is-dual .card__foot { grid-area: auto; }
+  body[data-tool="diff"] .pane { flex: none; height: 180px; }
   body[data-tool="diff"] .pane + .pane { border-left: 0; border-top: 1px solid var(--line); }
 
   .dln { width: 30px; padding-right: 6px; font-size: 10px; }
@@ -841,13 +849,7 @@ mark.hit.is-on {
   .card__tools { gap: 8px; width: 100%; justify-content: space-between; }
   .pane + .pane { border-top: 1px solid var(--line); }
 
-body[data-tool="diff"] .card--in.is-dual {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  grid-template-rows: 1fr;
-}
-body[data-tool="diff"] .card--in.is-dual .pane + .pane { border-top: 0; border-left: 1px solid var(--line); }
-body[data-tool="diff"] .card--in.is-dual .pane { min-width: 0; }
+
   .findbar { padding: 6px 8px; }
   .findbar__count { min-width: 46px; font-size: 10px; }
   .hist { padding: 12px; align-items: flex-end; }
