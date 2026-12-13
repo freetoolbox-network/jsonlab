@@ -836,7 +836,7 @@ mark.hit.is-on {
   body[data-tool="diff"] .card--in.is-dual #pane-a,
   body[data-tool="diff"] .card--in.is-dual #pane-b,
   body[data-tool="diff"] .card--in.is-dual .card__foot { grid-area: auto; }
-  body[data-tool="diff"] .pane { flex: none; height: 180px; }
+  body[data-tool="diff"] .pane { flex: none; height: clamp(170px, 32dvh, 260px); }
   body[data-tool="diff"] .pane + .pane { border-left: 0; border-top: 1px solid var(--line); }
 
   .dln { width: 30px; padding-right: 6px; font-size: 10px; }
